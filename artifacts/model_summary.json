@@ -1,0 +1,27 @@
+{
+  "model_yaml": "C:\\Workspace\\deeplearning\\SH17\\SFCHD\\model\\yolov8s_scale.yaml",
+  "input_shape": [
+    1,
+    3,
+    640,
+    640
+  ],
+  "output_type": "tuple",
+  "class_names": [
+    "person",
+    "helmet",
+    "self_clothes",
+    "safety_clothes",
+    "head",
+    "blur_head",
+    "blur_clothes"
+  ],
+  "parameters": 11377188,
+  "base_transfer": {
+    "source": "C:\\Workspace\\deeplearning\\SH17\\SFCHD\\weights\\yolo8s.pt",
+    "transferred": 349,
+    "skipped_missing": 0,
+    "skipped_shape": 6
+  },
+  "trained": false
+}

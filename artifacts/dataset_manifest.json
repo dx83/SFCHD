@@ -1,0 +1,23 @@
+{
+  "source_root": "C:\\Workspace\\deeplearning\\SH17\\SFCHD_QY_final_dataset",
+  "output_root": "C:\\Workspace\\deeplearning\\SH17\\SFCHD",
+  "split_source": "C:\\Workspace\\deeplearning\\SH17\\SFCHD_QY_final_dataset\\new_split_yolo",
+  "classes": [
+    "person",
+    "helmet",
+    "self_clothes",
+    "safety_clothes",
+    "head",
+    "blur_head",
+    "blur_clothes"
+  ],
+  "counts": {
+    "train": 9897,
+    "val": 2475,
+    "total": 12372
+  },
+  "notes": [
+    "Split membership is taken from new_split_yolo/train.txt and val.txt by basename.",
+    "Stale Linux absolute paths, caches, and inconsistent COCO JSON entries are not copied."
+  ]
+}
