@@ -1,15 +1,16 @@
 # SFCHD YOLOv8s + SCALE
 
-This folder contains a trainable YOLOv8s detection architecture with the
-published SFCHD-SCALE front-end inserted before the YOLO backbone.
+이 저장소는 SFCHD-SCALE 전처리 모듈을 YOLOv8s 백본 앞에 연결한 객체
+검출 모델과 학습 스크립트를 포함합니다.
 
-No SCALE checkpoint is included by the upstream project, so this project does
-not contain a trained `best.pt`. The supplied `weights/yolo8s.pt` is only the
-base YOLOv8s checkpoint used for optional compatible-layer initialization.
+SCALE 전용 학습 체크포인트는 포함되어 있지 않습니다. `weights/yolo8s.pt`는
+호환되는 YOLOv8s 계층을 초기화할 때 사용하는 기본 가중치입니다.
 
-## Dataset
+영문 원문 문서는 [docs/README_eng.md](docs/README_eng.md)에 있습니다.
 
-The prepared dataset uses all seven SFCHD classes in the original ID order:
+## 데이터셋
+
+사용 클래스는 다음 7개이며 ID 순서는 고정되어 있습니다.
 
 ```text
 0 person
@@ -21,41 +22,149 @@ The prepared dataset uses all seven SFCHD classes in the original ID order:
 6 blur_clothes
 ```
 
-The source dataset is copied into `dataset/images/{train,val}` and
-`dataset/labels/{train,val}`. The split is derived from the source
-`new_split_yolo/train.txt` and `val.txt` files by basename.
+최종 데이터셋은 다음 YOLO 형식으로 구성되어 있습니다.
 
-## Setup
+```text
+dataset/
+├─ data.yaml
+├─ classes.txt
+├─ images/
+│  ├─ train/
+│  └─ val/
+└─ labels/
+   ├─ train/
+   └─ val/
+```
+
+`192.168.2.<번호>`가 같은 파일은 하나의 동영상으로 간주하여 train/val에
+흩어지지 않도록 분할했습니다. 현재 구성은 train 9,625개, val 2,406개이며
+이미지와 라벨은 각각 정확히 대응합니다.
+
+## 설치 및 기본 검증
+
+명령은 저장소 루트에서 실행합니다.
 
 ```powershell
 python -m pip install -r requirements.txt
-python scripts/prepare_dataset.py
 python scripts/validate_dataset.py
 ```
 
-## Build without training
+Intel XPU를 사용하려면 일반 CPU용 PyTorch가 아닌 Intel XPU를 지원하는
+PyTorch 빌드가 설치되어 있어야 합니다. 설치 후 다음 명령으로 확인합니다.
+
+```powershell
+python -c "import torch; print(torch.__version__); print('xpu_available=', hasattr(torch, 'xpu') and torch.xpu.is_available())"
+```
+
+`xpu_available=True`가 출력되어야 XPU 학습을 사용할 수 있습니다.
+
+## 학습 전 모델 빌드 검증
+
+학습하지 않고 SCALE 모델 생성, 기본 가중치 전이, 더미 forward를 확인하려면
+다음 명령을 실행합니다.
 
 ```powershell
 python scripts/build_scale_yolo.py
 ```
 
-This registers the custom SCALE layer, builds the model YAML, transfers only
-shape-compatible YOLOv8s parameters, runs a dummy forward pass, and writes
-`artifacts/model_summary.json`. It does not call `model.train()`.
+검증 결과는 `artifacts/model_summary.json`에 저장됩니다.
 
-## Future training
+## CPU/CUDA/XPU 학습
 
-The training entry point is deliberately dry-run by default:
+권장 학습 진입점은 `scripts/train_scale_yolo_acc.py`입니다. 이 파일은 CPU,
+CUDA, Intel XPU를 하나의 인터페이스로 지원합니다.
 
-```powershell
-python scripts/train_scale_yolo.py
-```
+### 먼저 dry-run 실행
 
-To start an actual training run later, explicitly add `--run`:
+`--run`을 지정하지 않으면 실제 학습을 시작하지 않고 모델과 설정만
+확인합니다.
 
 ```powershell
-python scripts/train_scale_yolo.py --run --epochs 100 --imgsz 640 --batch 16 --device 0
+python scripts/train_scale_yolo_acc.py --device auto
 ```
 
-Training results will be written below `runs/`; this implementation step does
-not start that command.
+`--device auto`의 선택 순서는 다음과 같습니다.
+
+1. Intel XPU: `xpu:0`
+2. CUDA: `cuda:0`
+3. CPU: `cpu`
+
+전체 옵션은 다음 명령으로 확인할 수 있습니다.
+
+```powershell
+python scripts/train_scale_yolo_acc.py --help
+```
+
+### 실제 학습 시작
+
+Intel XPU에서 학습:
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run --device xpu:0 --epochs 100 --imgsz 640 --batch 16
+```
+
+CUDA에서 학습:
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run --device cuda:0 --epochs 100 --imgsz 640 --batch 16
+```
+
+CPU에서 학습:
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run --device cpu --epochs 100 --imgsz 640 --batch 2
+```
+
+사용 가능한 장치를 자동으로 선택하며 학습:
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run --device auto --epochs 100 --imgsz 640 --batch 16
+```
+
+실제 학습을 시작하려면 반드시 `--run`을 지정해야 합니다. 기본 결과는
+다음 위치에 저장됩니다.
+
+```text
+runs/yolov8s_scale_sfchd_xpu/
+```
+
+출력 폴더와 실행 이름을 변경하려면 `--project`, `--name`을 사용합니다.
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run --device xpu:0 `
+    --project runs --name sfchd_xpu_exp01
+```
+
+### 주요 옵션
+
+| 옵션 | 기본값 | 설명 |
+|---|---:|---|
+| `--device` | `auto` | `auto`, `cpu`, `cuda:0`, `xpu:0` |
+| `--run` | 미지정 | 실제 학습 시작. 없으면 dry-run |
+| `--epochs` | `100` | 학습 epoch 수 |
+| `--imgsz` | `640` | 입력 이미지 크기 |
+| `--batch` | `16` | 배치 크기. 메모리 부족 시 줄임 |
+| `--data` | `dataset/data.yaml` | YOLO 데이터셋 설정 |
+| `--model-yaml` | `model/yolov8s_scale.yaml` | SCALE 모델 정의 |
+| `--base-weights` | `weights/yolo8s.pt` | 선택적 기본 YOLOv8s 가중치 |
+| `--project` | `runs` | 학습 결과 상위 폴더 |
+| `--name` | `yolov8s_scale_sfchd_xpu` | 학습 실행 이름 |
+
+### OpenMP 오류
+
+실행 초기에 `OMP: Error #15` 또는 중복 `libiomp5md.dll` 오류가 발생하면
+다음 옵션으로 임시 우회할 수 있습니다.
+
+```powershell
+python scripts/train_scale_yolo_acc.py `
+    --allow-duplicate-openmp --device auto
+```
+
+실제 학습을 시작하려면 위 명령에 `--run`을 추가합니다. 이 옵션은 충돌하는
+OpenMP 런타임을 강제로 허용하는 안전하지 않은 우회책이므로, 장시간 학습에는
+Python 환경의 중복 OpenMP 설치를 해결하는 것을 권장합니다.
+
+명시적으로 `xpu:0`을 선택했는데 backend unavailable 오류가 발생하면 Intel
+XPU 지원 PyTorch가 설치되어 있는지와 `torch.xpu.is_available()` 결과를
+확인해야 합니다. 명시한 장치를 사용할 수 없을 때 스크립트가 CPU로 조용히
+전환하지 않는 것은 의도된 동작입니다.
