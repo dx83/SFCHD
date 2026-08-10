@@ -116,7 +116,7 @@ python scripts/train_scale_yolo_acc.py --run --device auto --epochs 100 --imgsz 
 The default output directory is:
 
 ```text
-runs/yolov8s_scale_sfchd_xpu/
+runs/yolov8s_scale_sfchd_acc/
 ```
 
 Change the output location or run name with `--project` and `--name`:
@@ -126,20 +126,66 @@ python scripts/train_scale_yolo_acc.py --run --device xpu:0 `
     --project runs --name sfchd_xpu_exp01
 ```
 
+### Training modes
+
+The default mode starts a new run after transferring compatible YOLOv8s
+layers from `weights/yolo8s.pt`.
+
+To continue an interrupted run, use a full-state `last.pt` checkpoint. The
+`--epochs` value is the **total target epoch count**, not the number of new
+epochs to add.
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run `
+    --resume runs/sfchd_xpu_exp01/weights/last.pt `
+    --epochs 100 --device xpu:0
+```
+
+To extend a completed 100-epoch run by 50 epochs, set the total target to
+150. The optimizer momentum is restored, while the scheduler is rebuilt over
+the remaining epochs.
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run `
+    --resume runs/sfchd_xpu_exp01/weights/last.pt `
+    --epochs 150 --lr0 0.001 --device xpu:0
+```
+
+For new-dataset fine-tuning, use `--weights`. This loads model weights only;
+the optimizer and scheduler are initialized for the new run.
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run `
+    --weights runs/sfchd_xpu_exp01/weights/best.pt `
+    --data dataset/new_data.yaml --name sfchd_finetune01 `
+    --freeze 1 --lr0 0.001 --device cuda:0
+```
+
+`--resume` and `--weights` are mutually exclusive. `--base-weights` is kept
+for fresh-run YOLO backbone initialization only. Resume validates the model
+structure, class count, class names, and dataset configuration against the
+checkpoint. If a checkpoint lacks optimizer, EMA, scheduler, or other full
+Resume state, the script fails instead of silently falling back to
+weights-only training; use it explicitly with `--weights` instead.
+
 ### Common options
 
 | Option | Default | Description |
 |---|---:|---|
 | `--device` | `auto` | `auto`, `cpu`, `cuda:0`, or `xpu:0` |
 | `--run` | off | Required to start training; without it the command is a dry-run |
-| `--epochs` | `100` | Number of training epochs |
+| `--epochs` | `100` | Total target epochs for fresh training or Resume |
 | `--imgsz` | `640` | Input image size |
 | `--batch` | `16` | Batch size; reduce it when memory is insufficient |
 | `--data` | `dataset/data.yaml` | YOLO dataset configuration |
 | `--model-yaml` | `model/yolov8s_scale.yaml` | SCALE model definition |
-| `--base-weights` | `weights/yolo8s.pt` | Optional base YOLOv8s weights |
+| `--base-weights` | `weights/yolo8s.pt` | Base YOLOv8s weights for fresh runs |
+| `--weights` | unset | Start a new weights-only fine-tuning run |
+| `--resume` | unset | Resume or extend a full-state training run |
+| `--lr0` | automatic | Initial learning-rate override |
+| `--freeze` | unset | Number of initial layers to freeze for fresh/weights modes |
 | `--project` | `runs` | Parent directory for training results |
-| `--name` | `yolov8s_scale_sfchd_xpu` | Name of the training run |
+| `--name` | `yolov8s_scale_sfchd_acc` | Name of the training run |
 
 ### OpenMP startup error
 

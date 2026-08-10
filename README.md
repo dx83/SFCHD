@@ -125,7 +125,7 @@ python scripts/train_scale_yolo_acc.py --run --device auto --epochs 100 --imgsz 
 다음 위치에 저장됩니다.
 
 ```text
-runs/yolov8s_scale_sfchd_xpu/
+runs/yolov8s_scale_sfchd_acc/
 ```
 
 출력 폴더와 실행 이름을 변경하려면 `--project`, `--name`을 사용합니다.
@@ -135,20 +135,65 @@ python scripts/train_scale_yolo_acc.py --run --device xpu:0 `
     --project runs --name sfchd_xpu_exp01
 ```
 
+### 학습 모드
+
+기본 실행은 `weights/yolo8s.pt`에서 호환되는 YOLOv8s 계층을 전이한 뒤
+새 학습을 시작합니다.
+
+중단된 학습을 이어서 실행하려면 전체 상태가 저장된 `last.pt`를 사용합니다.
+`--epochs`는 이번 실행에서 추가할 epoch 수가 아니라 **총 목표 epoch**입니다.
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run `
+    --resume runs/sfchd_xpu_exp01/weights/last.pt `
+    --epochs 100 --device xpu:0
+```
+
+100 epoch을 완료한 뒤 50 epoch을 더 학습하려면 총 목표를 150으로 지정합니다.
+완료된 checkpoint에서는 optimizer momentum은 복원하고 scheduler를 남은 epoch
+기준으로 재구성합니다.
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run `
+    --resume runs/sfchd_xpu_exp01/weights/last.pt `
+    --epochs 150 --lr0 0.001 --device xpu:0
+```
+
+`best.pt`를 사용한 새 데이터셋 파인튜닝은 `--weights`를 사용합니다. 이 모드는
+모델 가중치만 불러오며 optimizer와 scheduler는 새로 초기화합니다.
+
+```powershell
+python scripts/train_scale_yolo_acc.py --run `
+    --weights runs/sfchd_xpu_exp01/weights/best.pt `
+    --data dataset/new_data.yaml --name sfchd_finetune01 `
+    --freeze 1 --lr0 0.001 --device cuda:0
+```
+
+`--resume`와 `--weights`는 함께 사용할 수 없으며, `--base-weights`는 새
+학습의 기본 YOLO 백본 초기화에만 사용합니다. Resume에는 모델 구조, 클래스 수,
+클래스 이름, 데이터셋 설정이 checkpoint와 일치해야 합니다. 기존에 생성된
+checkpoint에 optimizer·EMA·scheduler 상태가 없으면 자동으로 weights-only로
+전환하지 않고 오류를 표시합니다. 그런 파일을 사용하려면 명시적으로
+`--weights`를 지정해야 합니다.
+
 ### 주요 옵션
 
 | 옵션 | 기본값 | 설명 |
 |---|---:|---|
 | `--device` | `auto` | `auto`, `cpu`, `cuda:0`, `xpu:0` |
 | `--run` | 미지정 | 실제 학습 시작. 없으면 dry-run |
-| `--epochs` | `100` | 학습 epoch 수 |
+| `--epochs` | `100` | 새 학습/Resume의 총 목표 epoch 수 |
 | `--imgsz` | `640` | 입력 이미지 크기 |
 | `--batch` | `16` | 배치 크기. 메모리 부족 시 줄임 |
 | `--data` | `dataset/data.yaml` | YOLO 데이터셋 설정 |
 | `--model-yaml` | `model/yolov8s_scale.yaml` | SCALE 모델 정의 |
-| `--base-weights` | `weights/yolo8s.pt` | 선택적 기본 YOLOv8s 가중치 |
+| `--base-weights` | `weights/yolo8s.pt` | 새 학습용 기본 YOLOv8s 가중치 |
+| `--weights` | 미지정 | 모델 가중치만 불러오는 새 파인튜닝 |
+| `--resume` | 미지정 | 전체 상태를 복원하는 학습 재개/연장 |
+| `--lr0` | 자동 | 초기 learning rate override; 완료 후 연장 또는 새 학습에 사용 |
+| `--freeze` | 미지정 | 처음부터 freeze할 모델 레이어 수; 새 학습/weights 모드용 |
 | `--project` | `runs` | 학습 결과 상위 폴더 |
-| `--name` | `yolov8s_scale_sfchd_xpu` | 학습 실행 이름 |
+| `--name` | `yolov8s_scale_sfchd_acc` | 학습 실행 이름 |
 
 ### OpenMP 오류
 
